@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatbot Pro - Sprint 0</title>
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- 1. Adicionando a biblioteca Marked.js para converter Markdown em HTML -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+    <div class="chat-container">
+        <header>
+            <h1>🤖 Agente com Memória</h1>
+            <!-- Botão de limpar atualizado -->
+            <button onclick="limparMemoria()" class="btn-clear" style="background: #ff4d4d; color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer;">
+                🗑️ Limpar Conversa
+            </button>
+        </header>
+
+        <div class="chat-window" id="chat-window">
+            <div class="message ai">Olá! Eu sou sua IA. Agora eu entendo formatações (Markdown) e tenho memória!</div>
+        </div>
+
+        <div class="input-area">
+            <input type="text" id="user-input" placeholder="Digite sua mensagem...">
+            <button id="send-btn" onclick="enviarMensagem()">Enviar</button>
+        </div>
+        
+        <div id="pdf-area" style="display: none; padding: 10px; text-align: center;">
+            <button onclick="baixarPDF()" class="pdf-btn">📄 Baixar última resposta em PDF</button>
+        </div>
+    </div>
+
+    <script>
+        let ultimaPergunta = "";
+        let ultimaResposta = "";
+
+        async function enviarMensagem() {
+            const input = document.getElementById("user-input");
+            const chatWindow = document.getElementById("chat-window");
+            const texto = input.value.trim();
+
+            if (!texto) return;
+
+            // Adiciona pergunta do usuário na tela
+            chatWindow.innerHTML += `<div class="message user">${texto}</div>`;
+            ultimaPergunta = texto;
+            input.value = "";
+
+            // Cria o balão de carregamento da IA
+            const loadingId = "load-" + Date.now();
+            chatWindow.innerHTML += `<div class="message ai" id="${loadingId}">Pensando...</div>`;
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+
+            try {
+                const response = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pergunta: texto })
+                });
+
+                const data = await response.json();
+                
+                // 2. O UPGRADE VISUAL: Traduzindo Markdown para HTML
+                const respostaFormatada = marked.parse(data.resposta);
+                document.getElementById(loadingId).innerHTML = respostaFormatada;
+                
+                ultimaResposta = data.resposta;
+                document.getElementById("pdf-area").style.display = "block";
+
+            } catch (error) {
+                document.getElementById(loadingId).innerText = "Erro ao conectar com o servidor. ❌";
+            }
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        // 3. FUNÇÃO DE LIMPAR (Upgrade de UX)
+        async function limparMemoria() {
+            if (!confirm("Deseja mesmo apagar todo o histórico de conversas do banco de dados?")) return;
+
+            try {
+                await fetch('/api/chat/limpar', { method: 'DELETE' });
+                alert("Memória apagada com sucesso!");
+                location.reload(); // Recarrega para limpar a tela
+            } catch (err) {
+                alert("Erro ao limpar memória.");
+            }
+        }
+
+        async function baixarPDF() {
+            const response = await fetch('/api/gerar-pdf', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pergunta: ultimaPergunta, resposta: ultimaResposta })
+            });
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'conversa.pdf';
+            a.click();
+        }
+
+        // Atalho: Enviar com a tecla Enter
+        document.getElementById("user-input").addEventListener("keypress", (e) => {
+            if (e.key === "Enter") enviarMensagem();
+        });
+    </script>
+</body>
+</html>
